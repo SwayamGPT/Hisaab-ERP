@@ -2,7 +2,7 @@ import { resolvePrice, type PriceTier } from '@hisaab/core';
 import { Check, MessageCircle, Minus, Plus, Printer, Search, Smartphone, UserRound, Wifi, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { printInvoice } from '../../components/print/PrintInvoice';
-import { Button, Dialog, Field, Input, Segmented, toast } from '../../components/ui';
+import { Button, Dialog, Field, Input, MoneyInput, Segmented, toast } from '../../components/ui';
 import { call, LAN } from '../../db/client';
 import type { Company, Invoice, Item, Party } from '../../db/types';
 import { fmtDate, fmtQty, inr } from '../../lib/format';
@@ -16,12 +16,14 @@ import { receiptBytes } from '../../native/print';
 import { printQueued } from '../../native/printQueue';
 import { CustomerKycDialog } from '../pos/CustomerKyc';
 
-type Line = { item: Item; qty: number };
+type Line = { item: Item; qty: number; rate?: number };
 type Mode = 'cash' | 'upi' | 'card' | 'credit';
 
 /** A quick bill on the phone. Saved straight onto the shop computer (or this device's own data). */
 export function PhoneBill({ company }: { company: Company }) {
-  const canCredit = useCan()('credit.give');
+  const can = useCan();
+  const canCredit = can('credit.give');
+  const canEditRate = can('discount.any');
   const [party, setParty] = useState<Party | null>(null);
   const [picking, setPicking] = useState(false);
   const [kyc, setKyc] = useState(false);
@@ -32,7 +34,9 @@ export function PhoneBill({ company }: { company: Company }) {
   const [saved, setSaved] = useState<{ inv: Invoice; printed: boolean } | null>(null);
   const tier = (party?.price_tier as PriceTier) ?? 'retail';
   const price = (i: Item) => resolvePrice({ mrp: i.mrp, retail: i.retail_price, wholesale: i.wholesale_price, super: i.super_price }, tier).price;
-  const draftLines = lines.map((l) => ({ itemId: l.item.id, unit: l.item.base_unit, factor: 1, qty: l.qty, rate: price(l.item) }));
+  const rateOf = (l: Line) => l.rate ?? price(l.item);
+  const draftLines = lines.map((l) => ({ itemId: l.item.id, unit: l.item.base_unit, factor: 1, qty: l.qty, rate: rateOf(l) }));
+  const setRate = (id: number, rate: number) => setLines((ls) => ls.map((l) => (l.item.id === id ? { ...l, rate } : l)));
   const preview = useApi('invoices.preview', { kind: 'sale', partyId: party?.id ?? null, lines: draftLines }, { enabled: lines.length > 0 });
   const total = lines.length ? preview.data?.totals.payable ?? 0 : 0;
   const add = (item: Item) => setLines((ls) => (ls.some((l) => l.item.id === item.id) ? ls.map((l) => (l.item.id === item.id ? { ...l, qty: l.qty + 1 } : l)) : [...ls, { item, qty: 1 }]));
@@ -86,7 +90,14 @@ export function PhoneBill({ company }: { company: Company }) {
             <div key={l.item.id} className="flex items-center gap-2 px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{l.item.name}</p>
-                <p className="text-xs text-muted">{inr(price(l.item))} / {l.item.base_unit} · stock {fmtQty(l.item.stock)}</p>
+                {canEditRate ? (
+                  <div className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                    <MoneyInput value={rateOf(l)} onChange={(r) => setRate(l.item.id, r)} className="h-7 w-20 [&_input]:py-0" data-testid="m-bill-rate" />
+                    <span>/ {l.item.base_unit} · stock {fmtQty(l.item.stock)}</span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted">{inr(rateOf(l))} / {l.item.base_unit} · stock {fmtQty(l.item.stock)}</p>
+                )}
               </div>
               <button className="grid h-8 w-8 place-items-center rounded-lg border border-border" onClick={() => setQty(l.item.id, l.qty - 1)} aria-label="Less"><Minus className="h-4 w-4" /></button>
               <input className="input h-8 w-14 text-center tnum" inputMode="decimal" value={l.qty} onChange={(e) => setQty(l.item.id, Number(e.target.value) || 0)} data-testid="m-bill-qty" />

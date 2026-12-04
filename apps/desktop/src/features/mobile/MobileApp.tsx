@@ -297,26 +297,31 @@ function MyOrders({ onNew }: { onNew: () => void }) {
 interface OrderLine {
   item: Item;
   qty: number;
+  rate?: number;
 }
 
 function NewOrder({ onDone }: { onDone: () => void }) {
-  const canCredit = useCan()('credit.give');
+  const can = useCan();
+  const canCredit = can('credit.give');
+  const canEditRate = can('discount.any');
   const [party, setParty] = useState<Party | null>(null);
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const tier = (party?.price_tier as PriceTier) ?? 'retail';
   const price = (i: Item) => resolvePrice({ mrp: i.mrp, retail: i.retail_price, wholesale: i.wholesale_price, super: i.super_price }, tier).price;
-  const total = lines.reduce((a, l) => a + Math.round(price(l.item) * l.qty), 0);
+  const rateOf = (l: OrderLine) => l.rate ?? price(l.item);
+  const total = lines.reduce((a, l) => a + Math.round(rateOf(l) * l.qty), 0);
   const add = (item: Item) =>
     setLines((ls) => (ls.some((l) => l.item.id === item.id) ? ls.map((l) => (l.item.id === item.id ? { ...l, qty: l.qty + 1 } : l)) : [...ls, { item, qty: 1 }]));
   const setQty = (id: number, qty: number) => setLines((ls) => (qty <= 0 ? ls.filter((l) => l.item.id !== id) : ls.map((l) => (l.item.id === id ? { ...l, qty } : l))));
+  const setRate = (id: number, rate: number) => setLines((ls) => ls.map((l) => (l.item.id === id ? { ...l, rate } : l)));
 
   const submit = async () => {
     if (!party) return;
     setBusy(true);
     try {
-      const o = await call('orders.create', { partyId: party.id, notes, lines: lines.map((l) => ({ itemId: l.item.id, qty: l.qty })) });
+      const o = await call('orders.create', { partyId: party.id, notes, lines: lines.map((l) => ({ itemId: l.item.id, qty: l.qty, rate: rateOf(l) })) });
       toast.success(`Order ${o.number} saved · ${inr(o.total)}`, 'It reaches the counter as soon as this phone syncs.');
       onDone();
     } catch (e) {
@@ -343,7 +348,14 @@ function NewOrder({ onDone }: { onDone: () => void }) {
             <div key={l.item.id} className="flex items-center gap-2 px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{l.item.name}</p>
-                <p className="text-xs text-muted">{inr(price(l.item))} / {l.item.base_unit} · stock {fmtQty(l.item.stock)}</p>
+                {canEditRate ? (
+                  <div className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                    <MoneyInput value={rateOf(l)} onChange={(r) => setRate(l.item.id, r)} className="h-7 w-20 [&_input]:py-0" data-testid="m-line-rate" />
+                    <span>/ {l.item.base_unit} · stock {fmtQty(l.item.stock)}</span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted">{inr(rateOf(l))} / {l.item.base_unit} · stock {fmtQty(l.item.stock)}</p>
+                )}
               </div>
               <button className="grid h-8 w-8 place-items-center rounded-lg border border-border" onClick={() => setQty(l.item.id, l.qty - 1)}><Minus className="h-4 w-4" /></button>
               <input className="input h-8 w-14 text-center tnum" inputMode="decimal" value={l.qty} onChange={(e) => setQty(l.item.id, Number(e.target.value) || 0)} data-testid="m-line-qty" />

@@ -84,3 +84,62 @@ test('a cashier pairs a phone, bills on it, prints on the counter printer; the c
   await pc.close();
   await ph.close();
 });
+
+test('phone billing: the rate is editable only for a user with discount permission', async ({ browser }) => {
+  const pc = await browser.newContext();
+  await pc.addInitScript(() => localStorage.setItem('hisaab.device', JSON.stringify({ receiptPrinter: '', lanAutoPrint: false })));
+  const computer = await pc.newPage();
+  await openShop(computer);
+  await addUser(computer, 'Meena', 'Cashier');   // no discount.any
+  await addUser(computer, 'Vijay', 'Manager');   // has discount.any
+  await computer.goto('/#/settings?tab=phones');
+  await computer.getByTestId('lan-new-code').click();
+  const code = (await computer.getByTestId('lan-code-shown').innerText()).trim();
+
+  const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const phone = await ph.newPage();
+  await phone.route('**/api/*', async (route) => {
+    const body = route.request().postDataJSON();
+    const op = new URL(route.request().url()).pathname.split('/').pop()!;
+    const out = await computer.evaluate(([p, b]) => (window as unknown as { __hisaabLan: { handle: (p: string, b: unknown) => Promise<unknown> } }).__hisaabLan.handle(p, b), [op, body] as const);
+    await route.fulfill({ json: out });
+  });
+  await phone.goto('/?lan=1');
+  await phone.getByTestId('lan-code').fill(code);
+  await phone.getByTestId('lan-name').fill('Counter phone');
+  await phone.getByTestId('lan-pair').click();
+
+  // Manager has discount.any → the rate is editable; changing it recomputes the total.
+  await phone.getByRole('button', { name: /Vijay/ }).click();
+  await phone.keyboard.type('2468');
+  await expect(phone.getByTestId('m-bill')).toBeVisible();
+  await phone.getByTestId('m-bill-search').fill('iodised salt');
+  await phone.getByTestId('m-bill-result').first().click();
+  await phone.getByTestId('m-bill-qty').fill('3');
+  await expect(phone.getByTestId('m-bill-save')).toContainText('₹84.00'); // 3 × ₹28
+  await phone.getByTestId('m-bill-rate').fill('25');
+  await expect(phone.getByTestId('m-bill-save')).toContainText('₹75.00'); // 3 × ₹25
+  await phone.getByTestId('m-bill-save').click();
+  const after = phone.getByRole('dialog');
+  await expect(after).toContainText(/Bill INV-\d+ saved/);
+  const number = /INV-\d+/.exec(await after.innerText())![0];
+  await phone.getByTestId('m-bill-done').click();
+
+  // The saved bill on the computer carries the edited rate.
+  await computer.goto('/#/sales');
+  await computer.locator('tbody tr', { hasText: number }).first().click();
+  await expect(computer.getByTestId('invoice-preview')).toContainText('₹75.00');
+
+  // A cashier (no discount.any) sees no rate field — only quantity.
+  await phone.getByTestId('m-lock').click();
+  await phone.getByRole('button', { name: /Meena/ }).click();
+  await phone.keyboard.type('2468');
+  await expect(phone.getByTestId('m-bill')).toBeVisible();
+  await phone.getByTestId('m-bill-search').fill('iodised salt');
+  await phone.getByTestId('m-bill-result').first().click();
+  await expect(phone.getByTestId('m-bill-qty')).toBeVisible();
+  await expect(phone.getByTestId('m-bill-rate')).toHaveCount(0);
+
+  await pc.close();
+  await ph.close();
+});
