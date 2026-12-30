@@ -48,6 +48,7 @@ instead of accounting jargon, while keeping proper double-entry books underneath
 - FIFO batches with expiry, multi-unit (piece / box / carton, kg / g), negative-stock control
 - **Loss warning** when a line sells below its stock cost; GST and cess breakup always visible
 - **Quotations**: priced like a bill, printed or shared on WhatsApp, billed later — nothing sold until then
+- Bills of ₹50,000 or more (the owner can change the limit) ask for the customer's name and PAN or GSTIN
 - **Edit saved bills** (same number) and returns / credit notes; "served by" staff for incentives
 - **Bought outside?** — bring in an out-of-stock item fetched from a nearby shop without a bill
 - Bills with no customer say **Cash**
@@ -99,7 +100,7 @@ instead of accounting jargon, while keeping proper double-entry books underneath
 - Plain-language activity log of every change
 
 ### Devices, sync & backup
-- **Phones on Wi-Fi**: the shop computer serves its data to paired phones on the local network — bill, collect, check stock; print on the counter printer, a Wi-Fi printer, the phone itself, or WhatsApp
+- **Phones on Wi-Fi**: the shop computer serves its data to paired phones on the local network — bill, collect, check stock; people allowed to give discounts can also change an item's rate while billing or taking an order; print on the counter printer, a Wi-Fi printer, the phone itself, or WhatsApp
 - **Android app** (built by CI) — the phone client for the shop Wi-Fi, prints straight to Wi-Fi thermal printers, Save as PDF
 - **Cloud sync** (optional, Go server): several counters and phones share one shop, each working offline; stock sold twice while offline is flagged with the bills involved ([docs/SYNC.md](docs/SYNC.md))
 - Automatic encrypted backups to **Google Drive** on a schedule; encrypted cloud backups; restore as a separate business
