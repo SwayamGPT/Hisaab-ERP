@@ -251,3 +251,7 @@ billing: `F4` cash · `F5` UPI · `F6` udhaar · `F7` customer · `F8` discount 
 
 GST rates in the HSN helper follow the GST 2.0 rationalisation (22 Sep 2025). Rates depend on
 packaging and labelling — confirm with your CA; every item's rate can be overridden.
+
+## License
+
+Copyright (c) Swayam Gupta. Source-available and free to use for any purpose. You may change your own copy and send pull requests, but you may not copy the code into another project or use it to build a clone. See [LICENSE](LICENSE) for the full terms.

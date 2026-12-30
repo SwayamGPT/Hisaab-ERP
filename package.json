@@ -2,6 +2,7 @@
   "name": "hisaab",
   "private": true,
   "version": "0.1.0",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Hisaab — fast, offline-first billing, inventory & GST for Indian retail and wholesale",
   "workspaces": [
     "packages/*",
